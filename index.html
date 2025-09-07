@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flashcards από το Excel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .flip-container { perspective: 1000px; }
+    .flipper { transform-style: preserve-3d; transition: transform 0.35s ease; }
+    .flipped .flipper { transform: rotateY(180deg); }
+    .card-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+    .card-back { transform: rotateY(180deg); }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800">
+  <header class="max-w-4xl mx-auto px-4 py-6">
+    <h1 class="text-2xl sm:text-3xl font-bold">📚 Flashcards από το Excel</h1>
+    <p class="text-sm text-slate-600 mt-1">
+      Οι ερωτήσεις/απαντήσεις είναι ενσωματωμένες στο αρχείο — δεν απαιτείται upload.
+      Κλικ στην κάρτα ή Space για εμφάνιση απάντησης. K = Την ξέρω, D = Δεν την ξέρω.
+    </p>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 pb-16">
+    <!-- Πλοήγηση / έλεγχοι -->
+    <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="prevBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40">⟵ Προηγ.</button>
+        <button id="nextBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40">Επόμενη ⟶</button>
+        <button id="shuffleBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200">Shuffle</button>
+        <button id="restartBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200">Restart</button>
+      </div>
+      <div class="flex items-center justify-start sm:justify-end gap-2">
+        <button id="exportBtn" class="px-3 py-2 rounded-xl bg-emerald-600 text-white hover:opacity-90">Export ιστορικού (CSV)</button>
+      </div>
+    </div>
+
+    <!-- Πρόοδος -->
+    <div class="mt-4 flex items-center justify-between text-sm">
+      <div id="datasetName" class="font-medium text-slate-700">Σύνολο: Ενσωματωμένα δεδομένα</div>
+      <div class="flex items-center gap-3">
+        <span id="progressText">0 / 0</span>
+        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+          ✔︎ <span id="knownCount">0</span>
+        </span>
+        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-100 text-rose-800">
+          ✖︎ <span id="unknownCount">0</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Κάρτα -->
+    <div id="cardWrap" class="mt-6">
+      <div id="card" class="flip-container rounded-2xl bg-white shadow-md p-0 select-none cursor-pointer">
+        <div class="flipper">
+          <div class="card-face card-front p-6 sm:p-10">
+            <div class="text-sm uppercase tracking-wide text-slate-500 mb-2">Ερώτηση</div>
+            <div id="question" class="text-xl sm:text-2xl leading-relaxed whitespace-pre-wrap"></div>
+            <div class="mt-6 text-slate-500 text-sm">Κάνε κλικ ή πάτησε Space για την απάντηση</div>
+          </div>
+          <div class="card-face card-back p-6 sm:p-10 absolute inset-0 bg-white rounded-2xl">
+            <div class="text-sm uppercase tracking-wide text-slate-500 mb-2">Απάντηση</div>
+            <div id="answer" class="text-xl sm:text-2xl leading-relaxed whitespace-pre-wrap"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Κουμπιά γνώσης -->
+      <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="knowBtn" class="px-4 py-3 rounded-2xl bg-emerald-600 text-white text-lg hover:opacity-90">✅ Την ξέρω</button>
+        <button id="dontKnowBtn" class="px-4 py-3 rounded-2xl bg-rose-600 text-white text-lg hover:opacity-90">❌ Δεν την ξέρω</button>
+      </div>
+    </div>
+
+    <!-- Ιστορικό -->
+    <section class="mt-10">
+      <h3 class="font-semibold mb-2">Ιστορικό (τελευταία 20)</h3>
+      <ul id="historyList" class="space-y-2 text-sm"></ul>
+    </section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 pb-8">
+    Φτιαγμένο για GitHub Pages — ένα αρχείο, μηδέν backend.
+  </footer>
+
+  <script>
+    // ------- ΕΝΣΩΜΑΤΩΜΕΝΕΣ ΚΑΡΤΕΣ ΑΠΟ ΤΟ EXCEL -------
+    const cards = [
+  {
+    "q": "Η ΕΚΚ μπορεί νομίμως να αρνηθεί να συνεργαστεί με έρευνα άλλης αρμόδιας αρχής εάν:",
+    "a": "ενδέχεται να επηρεάσει αρνητικά τη δημόσια τάξη"
+  },
+  {
+    "q": "Η EKK ανακάλυψε ότι μια ξένη εταιρεία που ΔΕΝ υπόκειται στην εποπτεία της ρυθμιστικής αρχής προβαίνει σε πράξη αντίθετη προς τους κοινοτικούς κανονισμούς. Εκτός από την κοινοποίηση στην αρμόδια αρχή του οικείου κράτους μέλους, ποια άλλη ενέργεια ΠΡΕΠΕΙ να λάβει η ρυθμιστική αρχή;",
+    "a": "Παροχή πληροφοριών στην Ευρωπαϊκή Αρχή Κινητών Αξιών και Αγορών"
+  },
+  {
+    "q": "Μόλις ένα ΚΕΠΕΥ λάβει άδεια από τη ρυθμιστική αρχή, σε ποιες άλλες χώρες θα ισχύει αυτόματα η άδεια;",
+    "a": "Όλα τα κράτη μέλη της ΕΕ"
+  },
+  {
+    "q": "Ποιο από τα παρακάτω εξαιρείται από το πεδίο εφαρμογής του νόμου 87(Ι)/2017;",
+    "a": "Ασφαλιστικές εταιρείες"
+  },
+  {
+    "q": "Όταν οι αρμόδιες αρχές απαιτούν πρόσβαση σε δεδομένα που αφορούν εντολές χρηματοπιστωτικών μέσων που υποβάλλονται σε επεξεργασία μέσω εμπορικών επιχειρήσεων, ποιος φορέας είναι υπεύθυνος για τη διευκόλυνσή τους;",
+    "a": "ΕΑΚΑΑ"
+  },
+  {
+    "q": "Ο νόμος 87(Ι)/2017 εφαρμόζεται μόνο σε επιχειρήσεις τρίτων χωρών εάν:",
+    "a": "έχουν υποκατάστημα εντός της Δημοκρατίας"
+  },
+  {
+    "q": "Ποιος φορέας έχει την πρωταρχική ευθύνη για τη διατήρηση δημόσιου μητρώου προσώπων που ενεργούν για λογαριασμό επιχειρήσεων επενδύσεων εγκατεστημένων σε άλλο κράτος μέλος αλλά δραστηριοποιούνται στην Κύπρο;",
+    "a": "Επιτροπή Κεφαλαιαγοράς Κύπρου"
+  },
+  {
+    "q": "Εάν υπάρχουν ρυθμιστικές ανησυχίες σχετικά με τη λειτουργία ενός συγκεκριμένου πιστωτικού ιδρύματος στην Κύπρο, ποιος φορέας θα ενεργεί κανονικά ως καθορισμένο σημείο επαφής με σκοπό την ανταλλαγή πληροφοριών;",
+    "a": "Κεντρική Τράπεζα της Κύπρου"
+  },
+  {
+    "q": "Ο νόμος 87(Ι)/2017 εφαρμόζεται στα ΚΕΠΕΥ και:",
+    "a": "Υπηρεσίες παροχής παροχής αναφοράς δεδομένων"
+  },
+  {
+    "q": "Η ΕΚΚ πρέπει να διασφαλίζει ότι κάθε πρόσωπο που ενεργεί για λογαριασμό ΚΕΠΕΥ είναι:",
+    "a": "επαρκώς γνώστης"
+  },
+  {
+    "q": "Η CYSEC ανακάλυψε ότι μια ξένη εταιρεία που ΔΕΝ υπόκειται στην εποπτεία της ρυθμιστικής αρχής προβαίνει σε πράξη αντίθετη προς τους κοινοτικούς κανονισμούς. Εκτός από την κοινοποίηση στην αρμόδια αρχή του οικείου κράτους μέλους, ποια άλλη ενέργεια ΠΡΕΠΕΙ να λάβει η ρυθμιστική αρχή;",
+    "a": "Ενημέρωση της Ευρωπαϊκής Αρχής Κινητών Αξιών και Αγορών"
+  },
+  {
+    "q": "Στο πλαίσιο των ενεργειών της για τη διαχείριση της παροχής επενδυτικών υπηρεσιών από εγκεκριμένες επιχειρήσεις, η ΕΚΚ είναι υπεύθυνη για τη διασφάλιση:",
+    "a": "την ορθή και συνετή διαχείριση όλων των ΚΕΠΕΥ"
+  },
+  {
+    "q": "Ποιο είναι το καθορισμένο σημείο επαφής για τη διευκόλυνση και επίσπευση της συνεργασίας και της ανταλλαγής πληροφοριών για σκοπούς της Οδηγίας MIFID;",
+    "a": "ΕΚΚ"
+  },
+  {
+    "q": "Ποσο ειναι το προστιμο για παραβιαση της Οδηγίας MIFID;",
+    "a": "5 χρονια φυλακιση + €700,000"
+  },
+  {
+    "q": "Εάν η άδεια ανακληθεί από ρυθμιζόμενη αγορά, εντός ποιας μέγιστης προθεσμίας μετά την παραλαβή της απόφασης της ρυθμιστικής αρχής πρέπει ο φορέας εκμετάλλευσης να εξοφλήσει όλες τις υποχρεώσεις που απορρέουν από τις δραστηριότητες που ενδέχεται να μην ασκεί πλέον;",
+    "a": "3 Μήνες"
+  },
+  {
+    "q": "Μια ΚΕΠΕΥ εγκρίθηκε πριν από τρία χρόνια, αλλά ΔΕΝ παρείχε επενδυτικές υπηρεσίες ή δραστηριότητες τους τελευταίους έξι μήνες. Κατά συνέπεια, η εταιρεία:",
+    "a": "η αδειοδοτηση θα λήξει αυτόματα"
+  },
+  {
+    "q": "Ποιο από τα ακόλουθα είναι ένα από τα κριτήρια που χρησιμοποιούνται για να καθοριστεί αν ως εκδότης μπορεί να θεωρηθεί ΜΜΕ;",
+    "a": "Ο μέσος αριθμός εργαζομένων κατά τη διάρκεια του οικονομικού έτους είναι μικρότερος από"
+  },
+  {
+    "q": "Σε σχέση με το διοικητικό όργανο, ποιο από τα ακόλουθα μετράει ως ενιαία διεύθυνση;",
+    "a": "Εκτελεστικές διευθυντικές θέσεις που κατέχονται σε ιδρύματα που είναι μέλη του ίδιου θεσμικού συστήματος"
+  },
+  {
+    "q": "Εάν ο αντισυμβαλλόμενος επιθυμεί να θεωρηθεί επιλέξιμος αντισυμβαλλόμενος, πρέπει",
+    "a": "να συναινέσει ρητά να γίνει αυτό"
+  },
+  {
+    "q": "Μια ρυθμιζόμενη αγορά πρέπει:",
+    "a": "επιβάλλουν υψηλότερα τέλη στις επιχειρήσεις που συμμετέχουν σε συναλλαγές υψηλής συχνότητας"
+  },
+  {
+    "q": "Εάν μια εταιρεία διαχείρισης διακόψει προσωρινά τη δραστηριότητα για την οποία έχει χορηγηθεί η άδειά της, η CYSEC ΠΡΕΠΕΙ να ανακαλέσει την άδεια αυτή μετά από ποια περίοδο αδράνειας;",
+    "a": "6 Μήνες"
+  },
+  {
+    "q": "Ο ΚΕΠΕΥ μπορεί να αντιμετωπίζει έναν αντισυμβαλλόμενο ως επιλέξιμο αντισυμβαλλόμενο μόνο εάν:",
+    "a": "ο αντισυμβαλλόμενος έχει δώσει ρητή επιβεβαίωση"
+  },
+  {
+    "q": "Εάν υπάρχει υποψία ότι έχει συμβεί συμπεριφορά που μπορεί να απαγορευτεί από τη MiFID (Οδηγία Χρηματοπιστωτικών Μέσων), τότε:",
+    "a": "ένα ΚΕΠΕΥ πρέπει να αποδείξει ότι έχει συμβεί πριν το αναφέρει στην ΕΚΚ"
+  },
+  {
+    "q": "Ποιο είναι το μέγιστο χρονικό διάστημα για τους εγκεκριμένους μηχανισμούς αναφοράς για την αναφορά πληροφοριών συναλλαγών;",
+    "a": "Μέχρι το τέλος της επόμενης εργάσιμης ημέρας"
+  },
+  {
+    "q": "Μια ΚΕΠΕΥ πρέπει να έχει τουλάχιστον πόσοι διευθυντές μεταξύ της διοίκησής του;",
+    "a": "Δύο σε όλες τις περιπτώσεις"
+  },
+  {
+    "q": "Η άδεια της ΚΕΠΕΥ μπορεί να ανακληθεί σε περίπτωση που ΔΕΝ έχουν χρησιμοποιήσει την άδειά τους εντός:",
+    "a": "12 μήνες από την ημερομηνία χορήγησης της"
+  },
+  {
+    "q": "Οι κανόνες για τη συναλλαγή παραγώγων σε ρυθμιζόμενη αγορά αναφέρουν ειδικοί ότι οι συναλλαγές πρέπει να υποβάλλονται για εκκαθάριση:",
+    "a": "όσο το δυνατόν τεχνολογικά γρηγορότερα"
+  },
+  {
+    "q": "Ποιος από τους ακόλουθους συνδυασμούς διευθυντικών ευθυνών θα ήταν αποδεκτός για το διοικητικό συμβούλιο μια ΚΕΠΕΥ;",
+    "a": "3 εκτελεστικά και 1 μη εκτελεστικά διευθυντικές θέσεις"
+  },
+  {
+    "q": "Υπό κανονικές συνθήκες, ποιος είναι ο μέγιστος αριθμός μη εκτελεστικών διοικητικών στελεχών που επιτρέπεται για τα μέλη του διοικητικού συμβουλίου ενός ΚΕΠΕΥ;",
+    "a": "4"
+  },
+  {
+    "q": "Οι συνεχείς υποχρεώσεις ΚΕΠΕΥ απαιτούν από τις ΚΕΠΕΥ να επανεξετάζουν τακτικά",
+    "a": "πολιτική αποδοχών"
+  },
+  {
+    "q": "Η ευθύνη για την παρακολούθηση των συνδεδεμένων παραγόντων είναι:",
+    "a": "ΚΕΠΕΥ"
+  },
+  {
+    "q": "Στο πλαίσιο των γενικών οργανωτικών τους απαιτήσεων, όλοι οι ΚΕΠΕΥ πρέπει:",
+    "a": "να παρέχουν εγκαίρως αληθείς και δίκαιες οικονομικές εκθέσεις"
+  },
+  {
+    "q": "Εάν ένας διαχειριστής αγοράς υποβάλει αίτηση για ρυθμιζόμενη άδεια αγοράς, η ΕΚΚ πρέπει να τους ενημερώσει για την απόφασή της εντός:",
+    "a": "6 Μήνες"
+  },
+  {
+    "q": "Στο πλαίσιο των ενεργειών της για τη διαχείριση της παροχής επενδυτικών υπηρεσιών από εγκεκριμένες επιχειρήσεις, η ΕΚΚ πρέπει να διασφαλίζει ότι:",
+    "a": "όλοι οι μέτοχοι προσδιορίζονται"
+  },
+  {
+    "q": "Ποιο είναι το μέγιστο χρονικό διάστημα εντός του οποίου ένας ΕΜΔ ΠΡΕΠΕΙ να καταστήσει ελεύθερα διαθέσιμες δημοσιευμένες πληροφορίες συναλλαγών;",
+    "a": "15 λεπτά"
+  },
+  {
+    "q": "Οι εκδότες των οποίων οι μετοχές έχουν εισαχθεί προς διαπραγμάτευση για λιγότερο από τρία έτη θεωρούνται μικρές και μεσαίες επιχειρήσεις (ΜΜΕ) υπό την προϋπόθεση ότι η κεφαλαιοποίησή τους στην αγορά είναι χαμηλότερη από:",
+    "a": "€200 εκατομμύρια"
+  },
+  {
+    "q": "Η ΕΚΚ ενημερώνει τους αιτούντες ότι είναι εξουσιοδοτημένοι να παρέχουν επαγγελματικές επενδυτικές υπηρεσίες για την απόφασή τους εντός:",
+    "a": "6 μήνες από την αίτησή τους"
+  },
+  {
+    "q": "Ποιο από τα ακόλουθα ΠΡΕΠΕΙ να δημοσιοποιηθεί από έναν κεντρικού αντισυμβαλλομένου;",
+    "a": "Τιμές και χρεώσεις για κάθε υπηρεσία τους"
+  },
+  {
+    "q": "Εάν διαχειριστής αγοράς ρυθμιζόμενης αγοράς επιθυμεί να προβεί σε αλλαγές στα επίπεδα ιδιοκτησίας προσώπων με σημαντική επιρροή, η ΕΚΚ ΠΡΕΠΕΙ να εκδώσει κοινοποίηση της απόφασής της να το επιτρέψει ή να το απαγορεύσει εντός:",
+    "a": "1 μήνα"
+  },
+  {
+    "q": "Τα χρηματοπιστωτικά μέσα μπορούν να εισαχθούν προς διαπραγμάτευση σε πολλαπλές ρυθμιζόμενες αγορές εάν ο εκδότης:",
+    "a": "έχει ενημερωθεί"
+  },
+  {
+    "q": "Όσον αφορά την αποτελεσματικότητα του ελέγχου, αποτελεί κανονιστική απαίτηση της λειτουργίας συμμόρφωσης η έκδοση έκθεσης προς:",
+    "a": "το διοικητικό όργανο τουλάχιστον σε ετήσια βάση"
+  },
+  {
+    "q": "Ο ρόλος του μέλους μιας τράπεζας υπόκειται στην ειδική κανονιστική απαίτηση ότι η αμοιβή τους θα πρέπει να καθορίζεται κατά τρόπο που ΔΕΝ θέτει σε κίνδυνο την αντικειμενικότητά τους;",
+    "a": "Λειτουργός συμμόρφωσης"
+  },
+  {
+    "q": "Όταν ένα ΚΕΠΕΥ απαιτεί από το σχετικό προσωπικό να εκτελεί πολλαπλά καθήκοντα, ποιες είναι οι οργανωτικές απαιτήσεις που τους υποχρεώνουν να διασφαλίζουν;",
+    "a": "Κάθε ξεχωριστή λειτουργία να εκτελείται ορθά, έντιμα και επαγγελματικά."
+  },
+  {
+    "q": "Όταν υπάρχει σύγκρουση συμφερόντων μεταξύ ενός ΚΕΠΕΥ και ενός από τους πελάτες του και η επιχείρηση δεν είναι σε θέση να θεσπίσει ρυθμίσεις για την πρόληψη του κινδύνου ζημίας στα συμφέροντα του πελάτη, ποια συγκεκριμένα μέτρα πρέπει να λάβει η επιχείρηση για να συμμορφωθεί με τους κανονισμούς;",
+    "a": "Να κάνει τις κατάλληλες γνωστοποιήσεις στον πελάτη"
+  },
+  {
+    "q": "Ποια από τις ακόλουθες προϋποθέσεις ΠΡΕΠΕΙ να πληρούνται για τη σύναψη συμφωνίας εξωτερικής ανάθεσης από μια ΚΕΠΕΥ;",
+    "a": "Η σχέση και οι υποχρεώσεις της επιχείρησης επενδύσεων έναντι των πελατών της δεν μεταβάλλονται"
+  },
+  {
+    "q": "Κατά την εκτέλεση εντολών πελατών, οι τράπεζες θα πρέπει κανονικά:",
+    "a": "Να διενεργούν τις συναλλαγές διαδοχικά σύμφωνα με την"
+  },
+  {
+    "q": "Σύμφωνα με τις απαιτήσεις σχετικά με τις επενδυτικές συμβουλές, οι επιχειρήσεις:",
+    "a": "πρέπει να παρέχουν λεπτομερείς εξηγήσεις σχετικά με το κατά πόσον οι επενδυτικές τους συμβουλές θεωρούνται ανεξάρτητες ή μη ανεξάρτητες"
+  },
+  {
+    "q": "Γιατί είναι σημαντικό για τους διαχειριστές αγοράς να διασφαλίζουν δίκαια τα συστήματά τους για τη σύζευξη παραγγελιών;",
+    "a": "Για αποτροπή της χειραγώγησης αγοράς"
+  },
+  {
+    "q": "Σύμφωνα με τις καλύτερες απαιτήσεις εκτέλεσης, οι επιχειρήσεις:",
+    "a": "μπορεί να εφαρμόσει διαφορετικές χρεώσεις ανάλογα με τον τόπο εκτέλεσης"
+  },
+  {
+    "q": "Μια τράπεζα εξετάζει προσεκτικά τη νομιμότητα της δωρεάν υπηρεσίας που λαμβάνει από τρίτο μέρος. Ο πρωταρχικός σκοπός της επανεξέτασης αυτής είναι πιθανόν να είναι η διασφάλιση της συμμόρφωσης με τους κανόνες που αφορούν:",
+    "a": "συγκρούσεις συμφερόντων"
+  }
+];
+
+    // ----------- Κατάσταση -----------
+    let order = Array.from(cards.keys());
+    let idx = 0;
+    let revealed = false;
+    let known = new Set();
+    let unknown = new Set();
+    let history = [];
+
+    // ----------- Helpers -----------
+    const byId = (id) => document.getElementById(id);
+    const els = {
+      card: byId('card'),
+      question: byId('question'),
+      answer: byId('answer'),
+      progressText: byId('progressText'),
+      knownCount: byId('knownCount'),
+      unknownCount: byId('unknownCount'),
+      prevBtn: byId('prevBtn'),
+      nextBtn: byId('nextBtn'),
+      shuffleBtn: byId('shuffleBtn'),
+      restartBtn: byId('restartBtn'),
+      exportBtn: byId('exportBtn'),
+      knowBtn: byId('knowBtn'),
+      dontKnowBtn: byId('dontKnowBtn'),
+      historyList: byId('historyList'),
+    };
+
+    function renderCard() {
+      if (order.length === 0) {
+        els.question.textContent = 'Δεν υπάρχουν κάρτες.';
+        els.answer.textContent = '';
+        [els.prevBtn, els.nextBtn, els.shuffleBtn, els.restartBtn, els.knowBtn, els.dontKnowBtn, els.exportBtn].forEach(b=>b.disabled=true);
+        return;
+      }
+      const i = order[idx];
+      const {q, a} = cards[i];
+      els.question.textContent = q || '—';
+      els.answer.textContent = a || '—';
+      els.card.classList.toggle('flipped', revealed);
+      els.prevBtn.disabled = (idx === 0);
+      els.nextBtn.disabled = (idx === order.length - 1);
+      els.progressText.textContent = `${idx+1} / ${order.length}`;
+      els.knownCount.textContent = known.size;
+      els.unknownCount.textContent = unknown.size;
+      refreshHistoryList();
+    }
+
+    function refreshHistoryList() {
+      const ul = els.historyList;
+      ul.innerHTML = '';
+      history.slice(-20).reverse().forEach(h => {
+        const li = document.createElement('li');
+        li.className = 'p-3 rounded-xl bg-white shadow-sm border border-slate-100';
+        li.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-slate-500">Ε: ${escapeHtml(h.q)} </div>
+              <div class="mt-1">Α: ${escapeHtml(h.a)} </div>
+            </div>
+            <div class="text-xs ${h.known ? 'text-emerald-700' : 'text-rose-700'} shrink-0">
+              ${h.known ? '✔︎ Την ξέρω' : '✖︎ Δεν την ξέρω'}
+              <div class="text-slate-400">${new Date(h.t).toLocaleString()}</div>
+            </div>
+          </div>`;
+        ul.appendChild(li);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+    }
+
+    function record(knowFlag) {
+      const i = order[idx];
+      if (knowFlag) { known.add(i); unknown.delete(i); }
+      else { unknown.add(i); known.delete(i); }
+      const {q,a} = cards[i];
+      history.push({q,a,known: knowFlag, t: Date.now()});
+      if (idx < order.length - 1) { idx++; revealed = false; }
+      renderCard();
+    }
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function restartSession() {
+      known.clear(); unknown.clear(); history = [];
+      idx = 0; revealed = false;
+      renderCard();
+    }
+
+    // ----------- Events -----------
+    els.card.addEventListener('click', () => { revealed = !revealed; renderCard(); });
+    els.knowBtn.addEventListener('click', () => record(true));
+    els.dontKnowBtn.addEventListener('click', () => record(false));
+    els.prevBtn.addEventListener('click', () => { if (idx>0) { idx--; revealed=false; renderCard(); } });
+    els.nextBtn.addEventListener('click', () => { if (idx<order.length-1) { idx++; revealed=false; renderCard(); } });
+    els.shuffleBtn.addEventListener('click', () => { shuffle(order); idx=0; revealed=false; renderCard(); });
+    els.restartBtn.addEventListener('click', () => restartSession());
+
+    els.exportBtn.addEventListener('click', () => {
+      if (history.length === 0) { alert('Δεν υπάρχει ιστορικό για export.'); return; }
+      const header = ['datetime','known','question','answer'];
+      const rows = history.map(h => [
+        new Date(h.t).toISOString(),
+        h.known ? '1' : '0',
+        `"${(h.q||'').replace(/"/g,'""')}"`,
+        `"${(h.a||'').replace(/"/g,'""')}"`
+      ]);
+      const csv = [header.join(','), ...rows.map(r=>r.join(','))].join('\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'flashcards_history.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); revealed = !revealed; renderCard(); }
+      else if (e.key.toLowerCase() === 'k') { e.preventDefault(); record(true); }
+      else if (e.key.toLowerCase() === 'd') { e.preventDefault(); record(false); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); if (idx<order.length-1) { idx++; revealed=false; renderCard(); } }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); if (idx>0) { idx--; revealed=false; renderCard(); } }
+    });
+
+    renderCard();
+  </script>
+</body>
+</html>
